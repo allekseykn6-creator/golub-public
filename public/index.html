@@ -1,0 +1,85 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@700&display=swap">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pigeon" viewBox="0 0 64 64">
+    <path fill="#0b0b0c" d="M40 38L62 47 57 56 36 49z"/>
+    <path fill="#0b0b0c" d="M17 26C11 40 21 52 34 52C45 52 53 45 51 37C48 29 38 28 32 22L31 14z"/>
+    <circle cx="24" cy="17" r="10" fill="#0b0b0c"/>
+    <path fill="#0b0b0c" d="M16 14L5 20 16 23z"/>
+    <ellipse cx="15.5" cy="15.5" rx="2.8" ry="1.8" fill="#fff" stroke="#0b0b0c" stroke-width="1"/>
+    <circle cx="23.5" cy="14.5" r="2.8" fill="#fff"/><circle cx="23" cy="14.5" r="1.3" fill="#0b0b0c"/>
+    <path fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" d="M18 28C23 31 29 30 32.5 25M18 32.5C24 36 31 34.5 35.5 29"/>
+    <path fill="#fff" d="M27 36C36 31 47 34 52 44C42 47.5 31 45 27 36z"/>
+    <path stroke="#0b0b0c" stroke-width="2.6" d="M37 33.5L33.5 43M43.5 35L40.5 46"/>
+    <path fill="none" stroke="#0b0b0c" stroke-width="2.4" stroke-linecap="round" d="M28 52L27 59M36 52L37 59M23.5 59.5H30M34.5 59.5H41"/>
+  </symbol>
+</svg>
+
+<div class="splash" id="splash" aria-hidden="true">
+  <div class="hero"><svg width="74" height="74" viewBox="0 0 64 64"><use href="#pigeon"/></svg></div>
+  <div class="dots"><i></i><i></i><i></i></div>
+</div>
+
+<div class="app" id="app">
+  <nav class="rail" aria-label="Разделы">
+    <i class="rail-mark" id="railMark"></i>
+    <button type="button" class="tile logo" data-tab="all" aria-label="Все чаты" title="Все чаты"><svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><use href="#pigeon"/></svg></button>
+    <span class="sep"></span>
+    <button type="button" class="tile" data-tab="channels" data-icon="hash" aria-label="Каналы" title="Каналы"></button>
+    <button type="button" class="tile" data-tab="groups" data-icon="users" aria-label="Группы" title="Группы"></button>
+    <button type="button" class="tile" data-tab="dms" data-icon="user" aria-label="Личные сообщения" title="Личные сообщения"></button>
+    <button type="button" class="tile" id="btnSaved" data-icon="bookmark" aria-label="Избранное" title="Избранное"></button>
+    <button type="button" class="tile new" id="btnNew" data-icon="plus" aria-label="Создать" title="Новый чат, группа или канал"></button>
+    <span class="grow"></span>
+    <button type="button" class="tile" id="btnInvite" data-icon="userplus" aria-label="Пригласить друга" title="Пригласить друга" hidden></button>
+    <button type="button" class="tile" id="btnTheme" aria-label="Сменить тему" title="Сменить тему"></button>
+  </nav>
+
+  <aside class="list">
+    <header class="list-head">
+      <h1 class="word">Golub</h1>
+      <p class="sub" id="modeLine">подключаюсь…</p>
+    </header>
+    <label class="search"><span data-icon="search" class="ic"></span><input id="search" type="search" placeholder="Поиск: люди, @юзернеймы, текст" autocomplete="off" aria-label="Поиск"></label>
+    <div class="banner" id="banner" hidden>Нет связи. Переподключаюсь…</div>
+    <div class="chats" id="chats"></div>
+    <footer class="me-bar" id="meBar"></footer>
+  </aside>
+
+  <main class="chat" id="chatPane">
+    <div class="empty" id="empty">
+      <div class="hero"><svg width="74" height="74" viewBox="0 0 64 64" aria-hidden="true"><use href="#pigeon"/></svg></div>
+      <div>Выберите чат слева.<br>Голубь уже ждёт письмо.</div>
+    </div>
+    <div class="chat-inner" id="chatInner" hidden>
+      <header class="chat-head" id="chatHead"></header>
+      <div class="pinbar" id="pinbar" hidden></div>
+      <div class="scroll">
+        <div class="msgs" id="msgs" role="log"></div>
+        <button type="button" class="jump" id="jump" data-icon="down" aria-label="К последним сообщениям" hidden></button>
+      </div>
+      <div id="ctxbar"></div>
+      <div class="panel" id="panel" hidden></div>
+      <form class="composer" id="composer">
+        <div class="suggest" id="suggest" hidden></div>
+        <button type="button" class="ib" id="btnAttach" data-icon="clip" aria-label="Прикрепить фото или файл" title="Фото или файл"></button>
+        <input type="file" id="file" hidden multiple>
+        <textarea id="input" rows="1" placeholder="Сообщение" aria-label="Сообщение" maxlength="4000"></textarea>
+        <div class="recorder" id="recorder" hidden></div>
+        <button type="button" class="ib" id="btnEmoji" data-icon="smile" aria-label="Эмодзи и стикеры" title="Эмодзи и стикеры"></button>
+        <button type="submit" class="send" id="btnSend" aria-label="Записать голосовое"><span class="ic i-mic" data-icon="mic"></span><span class="ic i-send" data-icon="send"></span></button>
+      </form>
+      <div class="drop" id="drop" hidden><div><svg width="90" height="90" viewBox="0 0 64 64" aria-hidden="true"><use href="#pigeon"/></svg><b>Отпустите, и голубь унесёт</b></div></div>
+    </div>
+  </main>
+
+  <aside class="info" id="info" hidden></aside>
+</div>
+
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<div class="auth" id="auth" hidden></div>
+<div class="lightbox" id="lightbox" hidden><img alt="Фото"></div>
+<div class="notes" id="notes"></div>
+<div class="toasts" id="toasts" role="status"></div>
+<script src="/app.js"></script>
+<script src="/screens.js"></script>

@@ -14,6 +14,9 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || undefined;
 const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const DB_FILE = path.join(DATA, 'db.json');
+const SUPABASE_URL = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const REMOTE_DB = !!(SUPABASE_URL && SUPABASE_SERVICE_KEY);
 const UPLOADS = path.join(DATA, 'uploads');
 const PUBLIC = path.join(__dirname, 'public');
 
@@ -74,6 +77,36 @@ const db = load();
 db.files = db.files || {};
 delete db.code;
 
+async function supabaseRequest(method, query, body) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/golub_state${query}`, {
+    method,
+    headers: {
+      apikey: SUPABASE_SERVICE_KEY,
+      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+      'Content-Type': 'application/json',
+      ...(method === 'POST' ? { Prefer: 'resolution=merge-duplicates,return=minimal' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) throw new Error(`Supabase HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`);
+  return method === 'GET' ? response.json() : undefined;
+}
+
+async function initializeRemoteDb() {
+  if (!REMOTE_DB) return;
+  const rows = await supabaseRequest('GET', '?id=eq.main&select=data');
+  if (rows.length && rows[0].data && typeof rows[0].data === 'object') {
+    for (const key of Object.keys(db)) delete db[key];
+    Object.assign(db, rows[0].data);
+    db.files = db.files || {};
+    delete db.code;
+    console.log('Golub: данные загружены из Supabase.');
+  } else {
+    await supabaseRequest('POST', '?on_conflict=id', [{ id: 'main', data: db }]);
+    console.log('Golub: создана первая запись в Supabase.');
+  }
+}
+
 // Перенос аккаунтов из прошлой версии: им выдаётся юзернейм, войти можно и по старому имени.
 const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
 function freeUsername(from) {
@@ -87,9 +120,16 @@ for (const u of Object.values(db.users)) if (!u.username) { u.legacy = u.name; u
 if (!Object.values(db.users).some(u => u.owner) && Object.values(db.users)[0]) Object.values(db.users)[0].owner = true;
 
 let timer = null;
+let remoteWrite = Promise.resolve();
 function flush() {
   clearTimeout(timer);
   timer = null;
+  if (REMOTE_DB) {
+    const snapshot = JSON.parse(JSON.stringify(db));
+    remoteWrite = remoteWrite.then(() => supabaseRequest('POST', '?on_conflict=id', [{ id: 'main', data: snapshot }]))
+      .catch(error => console.error(`Не удалось сохранить данные в Supabase: ${error.message}`));
+    return remoteWrite;
+  }
   fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db), { mode: 0o600 });
   fs.renameSync(DB_FILE + '.tmp', DB_FILE);
 }
@@ -819,14 +859,14 @@ setInterval(() => {
   }
 }, 30000).unref();
 
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { flush(); process.exit(0); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { await flush(); process.exit(0); });
 
 server.on('error', e => {
   console.error(e.code === 'EADDRINUSE' ? `Порт ${PORT} занят: возможно, Golub уже запущен в другом окне.` : e);
   process.exit(1);
 });
-server.listen(PORT, HOST, () => {
-  flush();
+initializeRemoteDb().then(() => server.listen(PORT, HOST, () => {
+  if (!REMOTE_DB) flush();
   console.log(`\n  Golub запущен.\n\n  На этом компьютере:   http://localhost:${PORT}`);
   for (const nets of Object.values(os.networkInterfaces())) {
     for (const n of nets || []) {
@@ -837,4 +877,7 @@ server.listen(PORT, HOST, () => {
   }
   if (!Object.keys(db.users).length) console.log('  Кто зарегистрируется первым, тот станет владельцем.');
   console.log('\n  Это окно не закрывайте: пока оно открыто, Golub работает.\n');
+})).catch(error => {
+  console.error(`Golub не запустился: не удалось открыть базу Supabase. ${error.message}`);
+  process.exit(1);
 });

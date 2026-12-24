@@ -2,10 +2,6 @@ services:
   - type: web
     name: golub-messenger
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: npm start
-    disk:
-      name: golub-data
-      mountPath: /opt/render/project/src/data
-      sizeGB: 1

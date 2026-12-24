@@ -112,9 +112,9 @@ function chatMenu(id, at) {
 /* ---------- профили и сведения о чате ---------- */
 function profileBlock(u) {
   return h('div', {class:'card-block'},
-    h('div', {class:'profile-banner' + (u.banner && u.bannerGradient !== false ? ' gradient' : ''), style:u.banner ? `--profile-banner:${u.banner}` : ''}),
-    h('button', {type:'button', class:'avbtn', 'aria-label':'Фото профиля', on:{click:e => u.avatar && openPhoto(u.avatar, e.currentTarget)}}, userAv(u, 96, u.id !== S.me)),
-    h('h2', null, u.name),
+    h('div', {class:'profile-banner' + (u.banner && u.bannerGradient !== false ? ' gradient' : '') + (u.premium && u.bannerAnimated ? ' animated' : ''), style:u.banner ? `--profile-banner:${u.banner}` : ''}),
+    h('button', {type:'button', class:'avbtn' + (u.premium ? ' premium-avatar' : ''), 'aria-label':'Фото профиля', on:{click:e => u.avatar && openPhoto(u.avatar, e.currentTarget)}}, userAv(u, 96, u.id !== S.me)),
+    h('h2', {class:u.premium ? 'premium-name' : ''}, u.name, u.premium ? h('span', {class:'premium-badge'}, '✦ Premium') : null),
     u.username ? h('button', {type:'button', class:'handle', title:'Скопировать юзернейм', on:{click:() => copy('@' + u.username).then(ok => ok && toast('Юзернейм скопирован'))}}, '@' + u.username, ic('copy')) : null,
     u.status ? h('div', null, h('span', {class:'chip'}, u.status)) : null,
     u.bio ? h('p', {class:'about'}, u.bio) : null,
@@ -126,6 +126,9 @@ function profileSheet(uid) {
     profileBlock(u),
     me ? action('edit', 'Изменить профиль', settingsSheet) : null,
     !me && !u.gone ? h('button', {type:'button', class:'primary', on:{click:() => { closeSheet(); openDm(uid); }}}, ic('send'), 'Написать') : null,
+    user(S.me).owner && !u.gone ? action('sparkles', u.premium ? 'Снять Golub Premium' : 'Выдать Golub Premium', async () => {
+      if (await run('premiumSet', {uid, enabled:!u.premium})) { closeSheet(); toast(u.premium ? 'Golub Premium отключён' : 'Golub Premium включён'); }
+    }) : null,
     !me && user(S.me).owner && !u.gone ? danger('trash', 'Удалить из Golub', 'Удалить аккаунт? Нажмите ещё раз', () => run('remove', {uid})) : null
   ]);
 }
@@ -251,6 +254,7 @@ function settingsSheet() {
   let avatar = u.avatar;
   let banner = u.banner || '';
   let bannerGradient = u.bannerGradient !== false;
+  let bannerAnimated = !!(u.premium && u.bannerAnimated);
   const name = h('input', {id:'profileName', value:u.name, maxLength:30, autocomplete:'off', required:true});
   const handle = h('input', {id:'profileUser', value:u.username, maxLength:20, autocomplete:'off', spellcheck:false, autocapitalize:'off', required:true});
   const status = h('input', {id:'profileStatus', value:u.status, maxLength:40, placeholder:'например, на связи вечером', autocomplete:'off'});
@@ -260,7 +264,7 @@ function settingsSheet() {
   const bannerColors = ['#6978f5', '#e65f76', '#28a47a', '#e59a36', '#925ed6', '#1d99b2'];
   const bannerSwatches = [];
   const paintBanner = () => {
-    bannerPreview.className = 'profile-banner profile-banner-preview' + (banner ? ' custom' : '') + (bannerGradient ? ' gradient' : '');
+    bannerPreview.className = 'profile-banner profile-banner-preview' + (banner ? ' custom' : '') + (bannerGradient ? ' gradient' : '') + (bannerAnimated ? ' animated' : '');
     bannerPreview.style.setProperty('--profile-banner', banner || '#6978f5');
     bannerSwatches.forEach(([button, color]) => button.setAttribute('aria-pressed', String(banner.toLowerCase() === color)));
   };
@@ -274,7 +278,7 @@ function settingsSheet() {
   paintBanner();
   const av = h('span', null, userAv(u, 96));
   const save = async () => {
-    try { await net.act('profile', {name:name.value, username:handle.value, status:status.value, bio:bio.value, avatar, banner, bannerGradient}); return true; }
+    try { await net.act('profile', {name:name.value, username:handle.value, status:status.value, bio:bio.value, avatar, banner, bannerGradient, bannerAnimated}); return true; }
     catch (e) { toast(e.message); return false; }
   };
   const setAvatar = async url => {
@@ -300,6 +304,8 @@ function settingsSheet() {
     h('div', {class:'label'}, 'Баннер профиля'), bannerPreview,
     field('Цвет', bannerColor), bannerPalette,
     toggle('sparkles', 'Градиент', bannerGradient, on => { bannerGradient = on; paintBanner(); return bannerGradient; }),
+    u.premium ? toggle('sparkles', 'Анимированный баннер · Premium', bannerAnimated, on => { bannerAnimated = on; paintBanner(); return bannerAnimated; })
+      : h('button', {type:'button', class:'premium-lock', on:{click:premiumSheet}}, '✦ Анимированный баннер — Golub Premium'),
     row('refresh', 'Сбросить баннер', () => { banner = ''; bannerColor.value = '#6978f5'; paintBanner(); }),
     h('div', {class:'label'}, 'Тема'), themeTabs(),
     action('sparkles', 'Golub Premium', premiumSheet),
@@ -309,17 +315,19 @@ function settingsSheet() {
     danger('exit', 'Выйти', 'Нажмите ещё раз, чтобы выйти', async () => { await net.post('/api/logout').catch(() => {}); location.reload(); })]);
 }
 function premiumSheet() {
+  const u = user(S.me);
   const items = [
-    ['✦', 'Украшения профиля', 'Рамки и эффекты для аватара'],
-    ['◈', 'Больше оформления', 'Палитры, темы и стили имени'],
-    ['↗', 'Расширенные лимиты', 'Крупнее вложения и больше места'],
-    ['◎', 'Качество звонков', 'Дополнительные настройки трансляции'],
+    ['✦', 'Значок Premium', 'Отображается в профиле'],
+    ['◈', 'Рамка аватара', 'Цветная рамка в профиле'],
+    ['〰', 'Анимированный баннер', 'Включается в настройках профиля'],
   ];
   openSheet([
-    h('div', {class:'premium-hero'}, h('span', {class:'premium-mark'}, '✦'), h('h2', null, 'Golub Premium'), h('p', null, 'Больше способов сделать Golub своим')),
+    h('div', {class:'premium-hero'}, h('span', {class:'premium-mark'}, '✦'), h('h2', null, 'Golub Premium'), h('p', null, u.premium ? 'Premium активен на этом аккаунте' : 'Дополнительное оформление профиля')),
     h('div', {class:'premium-grid'}, items.map(([icon, title, about]) => h('article', {class:'premium-feature'}, h('span', {class:'premium-icon'}, icon), h('b', null, title), h('small', null, about)))),
-    h('p', {class:'premium-note'}, 'Это предварительный экран. Оплата и премиум-права пока не подключены.'),
-    h('button', {type:'button', class:'primary premium-soon', disabled:true}, 'Скоро в Golub')
+    h('p', {class:'premium-note'}, u.owner ? 'Вы владелец Golub и можете включить Premium себе или другому пользователю. Оплата не подключена.' : 'Premium включает владелец Golub. Покупки и списаний денег нет.'),
+    u.owner ? h('button', {type:'button', class:'primary', on:{click:async () => {
+      if (await run('premiumSet', {uid:S.me, enabled:!u.premium})) { closeSheet(); toast(u.premium ? 'Golub Premium отключён' : 'Golub Premium включён'); }
+    }}}, u.premium ? 'Отключить Premium' : 'Включить Premium') : h('div', {class:'premium-note'}, u.premium ? 'Premium включён для этого аккаунта.' : 'Попроси владельца выдать Premium.')
   ]);
 }
 function passwordSheet() {

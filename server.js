@@ -174,6 +174,7 @@ const isOnline = uid => [...clients].some(c => c.uid === uid);
 const pub = u => ({
   id: u.id, username: u.username, name: u.name, bio: u.bio || '', status: u.status || '', avatar: u.avatar || '',
   banner: u.banner || '', bannerGradient: u.bannerGradient !== false,
+  bannerAnimated: !!(u.premium && u.bannerAnimated), premium: !!u.premium,
   owner: !!u.owner, gone: !!u.gone, online: isOnline(u.id), lastSeen: u.lastSeen || 0,
 });
 const canSee = (uid, chat) => chat.type === 'channel' || chat.members.includes(uid);
@@ -435,10 +436,20 @@ const actions = {
     if (typeof banner !== 'string' || (banner && !/^#[0-9a-f]{6}$/i.test(banner))) throw new Oops('Выберите корректный цвет баннера');
     const bannerGradient = p.bannerGradient === undefined ? u.bannerGradient !== false : !!p.bannerGradient;
     const old = u.avatar;
-    Object.assign(u, { name, username, bio: clean(p.bio, 120), status: clean(p.status, 40), avatar: avatar || '', banner, bannerGradient });
+    const bannerAnimated = !!(u.premium && p.bannerAnimated);
+    Object.assign(u, { name, username, bio: clean(p.bio, 120), status: clean(p.status, 40), avatar: avatar || '', banner, bannerGradient, bannerAnimated });
     delete u.legacy;
     if (old && old !== u.avatar) dropFile(old);
     emit(null, { type: 'user', user: pub(u) });
+    save();
+  },
+  premiumSet(u, p) {
+    if (!u.owner) throw new Oops('Выдавать Golub Premium может только владелец');
+    const target = own(db.users, p.uid);
+    if (!target || target.gone) throw new Oops('Пользователь не найден');
+    target.premium = p.enabled === true;
+    if (!target.premium) target.bannerAnimated = false;
+    emit(null, { type: 'user', user: pub(target) });
     save();
   },
   rtc(u, p) {

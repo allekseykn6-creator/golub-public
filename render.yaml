@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: golub-messenger
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: GOLUB_CODE
+        generateValue: true

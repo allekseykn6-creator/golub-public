@@ -1,14 +1,15 @@
 # Golub
 
-Personal messenger built with Node.js. The server stores accounts, messages and uploads in data/, which is excluded from Git.
+A small Node.js messenger with WebSocket support.
 
-## Run
+## Run locally
 
-- Install Node.js 18 or newer.
-- Run 
-pm install then 
-pm start.
-- Set PORT as provided by your host.
-- Set GOLUB_CODE to a private invitation code before first launch.
-- Set DATA_DIR to persistent storage if the host offers it. Without persistent storage, messages and accounts may be lost when the service restarts.
+Use Node.js 18 or newer, then run `npm install` and `npm start`.
 
+## Deploy on Render
+
+This repository includes `render.yaml` for a free web service. Render provides the `PORT` value. The deployment generates a private invite code using `GOLUB_CODE`.
+
+The free service has no persistent disk configured. Accounts, messages, and uploaded files are stored under `data/` and can be lost when the service restarts or redeploys. Use a paid persistent disk or move storage to a durable database before relying on this for important conversations.
+
+The `data/` folder is excluded from Git so local accounts, messages, and uploads are not published.

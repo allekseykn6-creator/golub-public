@@ -241,6 +241,15 @@ img{max-width:100%}
 .info{position:absolute;top:0;right:0;bottom:0;width:min(320px,90%);z-index:6;background:var(--paper);border-left:1px solid var(--line);overflow-y:auto;padding:8px 0 16px;box-shadow:-18px 0 40px var(--shadow)}
 .info-top{display:flex;justify-content:flex-end;padding:0 8px}
 .card-block{text-align:center;padding:0 16px 8px}
+.profile-banner{height:82px;margin:0 -16px 0;border-radius:14px;background:linear-gradient(135deg,var(--soft),var(--soft2));transition:background .25s}
+.profile-banner.custom:not(.gradient){background:var(--profile-banner)}
+.profile-banner.gradient{background:linear-gradient(125deg,var(--profile-banner,#6978f5),color-mix(in srgb,var(--profile-banner,#6978f5) 55%,white))}
+.profile-banner+.avbtn{position:relative;margin-top:-46px}
+.profile-banner-preview{height:62px;margin:0 0 10px;border-radius:12px}
+.banner-palette{display:flex;gap:10px;justify-content:space-between;margin:0 0 8px}
+.banner-swatch{width:34px;height:34px;flex:none;border-radius:50%;background:var(--swatch);box-shadow:0 0 0 2px var(--paper),0 0 0 3px transparent;transition:transform .2s var(--spring),box-shadow .2s}
+.banner-swatch:hover{transform:scale(1.08)}
+.banner-swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--text)}
 .card-block h2{font-size:19px;margin:10px 0 0;overflow-wrap:anywhere}
 .card-block p{margin:4px 0 0;color:var(--mute);overflow-wrap:anywhere;white-space:pre-wrap}
 .card-block .about{color:var(--text)}
@@ -277,6 +286,7 @@ img{max-width:100%}
 .row[aria-pressed="true"] .check svg{opacity:1}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:13px;color:var(--mute);text-align:left}
 .field input,.field textarea{height:44px;width:100%;border:1.5px solid var(--edge);border-radius:12px;padding:0 12px;background:var(--paper);color:var(--text);font-size:16px;outline:0;transition:box-shadow .2s var(--out)}
+.field input[type="color"]{padding:4px;cursor:pointer}
 .field textarea{height:68px;padding:9px 12px;resize:none}
 .field input:focus,.field textarea:focus{box-shadow:0 0 0 2px var(--text)}
 .at{position:relative;display:block}

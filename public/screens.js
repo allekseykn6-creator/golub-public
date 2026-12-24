@@ -112,6 +112,7 @@ function chatMenu(id, at) {
 /* ---------- профили и сведения о чате ---------- */
 function profileBlock(u) {
   return h('div', {class:'card-block'},
+    h('div', {class:'profile-banner' + (u.banner && u.bannerGradient !== false ? ' gradient' : ''), style:u.banner ? `--profile-banner:${u.banner}` : ''}),
     h('button', {type:'button', class:'avbtn', 'aria-label':'Фото профиля', on:{click:e => u.avatar && openPhoto(u.avatar, e.currentTarget)}}, userAv(u, 96, u.id !== S.me)),
     h('h2', null, u.name),
     u.username ? h('button', {type:'button', class:'handle', title:'Скопировать юзернейм', on:{click:() => copy('@' + u.username).then(ok => ok && toast('Юзернейм скопирован'))}}, '@' + u.username, ic('copy')) : null,
@@ -282,13 +283,32 @@ async function askNotify(on) {
 function settingsSheet() {
   const u = user(S.me);
   let avatar = u.avatar;
+  let banner = u.banner || '';
+  let bannerGradient = u.bannerGradient !== false;
   const name = h('input', {id:'profileName', value:u.name, maxLength:30, autocomplete:'off', required:true});
   const handle = h('input', {id:'profileUser', value:u.username, maxLength:20, autocomplete:'off', spellcheck:false, autocapitalize:'off', required:true});
   const status = h('input', {id:'profileStatus', value:u.status, maxLength:40, placeholder:'например, на связи вечером', autocomplete:'off'});
   const bio = h('textarea', {id:'profileBio', value:u.bio, maxLength:120, placeholder:'пара слов о себе'});
+  const bannerColor = h('input', {type:'color', value:banner || '#6978f5', 'aria-label':'Цвет баннера'});
+  const bannerPreview = h('div', {class:'profile-banner profile-banner-preview'});
+  const bannerColors = ['#6978f5', '#e65f76', '#28a47a', '#e59a36', '#925ed6', '#1d99b2'];
+  const bannerSwatches = [];
+  const paintBanner = () => {
+    bannerPreview.className = 'profile-banner profile-banner-preview' + (banner ? ' custom' : '') + (bannerGradient ? ' gradient' : '');
+    bannerPreview.style.setProperty('--profile-banner', banner || '#6978f5');
+    bannerSwatches.forEach(([button, color]) => button.setAttribute('aria-pressed', String(banner.toLowerCase() === color)));
+  };
+  const chooseBanner = color => { banner = color; bannerColor.value = color; paintBanner(); };
+  bannerColor.addEventListener('input', () => { banner = bannerColor.value; paintBanner(); });
+  const bannerPalette = h('div', {class:'banner-palette', 'aria-label':'Готовые цвета'}, bannerColors.map(color => {
+    const button = h('button', {type:'button', class:'banner-swatch', style:`--swatch:${color}`, 'aria-label':'Цвет ' + color, 'aria-pressed':String(banner.toLowerCase() === color), on:{click:() => chooseBanner(color)}});
+    bannerSwatches.push([button, color]);
+    return button;
+  }));
+  paintBanner();
   const av = h('span', null, userAv(u, 96));
   const save = async () => {
-    try { await net.act('profile', {name:name.value, username:handle.value, status:status.value, bio:bio.value, avatar}); return true; }
+    try { await net.act('profile', {name:name.value, username:handle.value, status:status.value, bio:bio.value, avatar, banner, bannerGradient}); return true; }
     catch (e) { toast(e.message); return false; }
   };
   const setAvatar = async url => {
@@ -311,6 +331,10 @@ function settingsSheet() {
     h('form', {on:{submit:async e => { e.preventDefault(); if (await save()) { closeSheet(); toast('Профиль сохранён'); } }}},
       field('Имя', name), field('Юзернейм', h('span', {class:'at'}, handle)), field('Статус', status), field('О себе', bio),
       h('button', {type:'submit', class:'primary'}, 'Сохранить')),
+    h('div', {class:'label'}, 'Баннер профиля'), bannerPreview,
+    field('Цвет', bannerColor), bannerPalette,
+    toggle('sparkles', 'Градиент', bannerGradient, on => { bannerGradient = on; paintBanner(); return bannerGradient; }),
+    row('refresh', 'Сбросить баннер', () => { banner = ''; bannerColor.value = '#6978f5'; paintBanner(); }),
     h('div', {class:'label'}, 'Тема'), themeTabs(),
     toggle('volume', 'Курлыканье при новых сообщениях', prefs.sound !== false, on => { prefs.sound = on; savePrefs(); if (on) coo(); return on; }),
     toggle('bell', 'Уведомления', prefs.notify && window.Notification?.permission === 'granted', askNotify),

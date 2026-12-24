@@ -6,6 +6,7 @@ create table if not exists public.golub_state (
 );
 
 alter table public.golub_state enable row level security;
+grant select, insert, update, delete on public.golub_state to service_role;
 
 create or replace function public.golub_state_touch_updated_at()
 returns trigger language plpgsql as $$

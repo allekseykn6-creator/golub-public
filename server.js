@@ -82,7 +82,7 @@ async function supabaseRequest(method, query, body) {
     method,
     headers: {
       apikey: SUPABASE_SERVICE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+      ...(!SUPABASE_SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SUPABASE_SERVICE_KEY}` } : {}),
       'Content-Type': 'application/json',
       ...(method === 'POST' ? { Prefer: 'resolution=merge-duplicates,return=minimal' } : {}),
     },

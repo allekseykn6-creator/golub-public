@@ -52,6 +52,10 @@ const ICONS = {
   bell:'<path d="M6 16.500v-6a6 6 0 0112 0v6l1.500 2h-15zM10 21h4"/>',
   belloff:'<path d="M8 6.500a6 6 0 0110 4v5M16 18.500H4.500l1.500-2v-6M10 21h4M4 4l16 16"/>',
   camera:'<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  phone:'<path d="M6.5 3.5h3l1.5 4-2 1.7a14 14 0 005.8 5.8l1.7-2 4 1.5v3a2 2 0 01-2.2 2A16.3 16.3 0 014.5 5.7a2 2 0 012-2.2z"/>',
+  screen:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M10 9l2 2 3-3"/>',
+  micOff:'<path d="M9 9v2.5a3 3 0 005.1 2.1M15 9V6a3 3 0 00-5.8-1M5.5 11.5a6.5 6.5 0 0011 4.6M12 18v3M8.5 21h7M3 3l18 18"/>',
+  sparkles:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 14l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1L19 14z"/>',
   key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>',
   volume:'<path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/>',
   refresh:'<path d="M19 12a7 7 0 11-2.200-5.100M17 3.500v4h-4"/>'
@@ -83,8 +87,9 @@ const savePrefs = () => { try { localStorage.setItem('golub.prefs', JSON.stringi
 const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 
 /* ---------- состояние ---------- */
-const S = {me:null, invite:'', users:new Map(), chats:new Map(), msgs:new Map(), reads:{}, typing:new Map()};
+const S = {me:null, users:new Map(), chats:new Map(), msgs:new Map(), reads:{}, typing:new Map()};
 const UI = {tab:'all', chat:null, query:'', reply:null, edit:null, tray:[], draftBefore:'', drafts:Object.create(null), info:false, unreadFrom:null, below:0, wanted:null, panel:null, opening:false};
+let callState = {phase:'idle'};
 let stick = true, raf = 0, lastTypingSent = 0, booted = false;
 const cache = new Map(), listCache = new Map(), shown = new Set(), popped = new Set(), previews = new Map();
 
@@ -298,7 +303,7 @@ function upsert(m) {
 function apply(ev) {
   if (ev.type === 'init') {
     const unsent = [...S.msgs.values()].flat().filter(m => m.pending || m.failed);
-    S.me = ev.me; S.invite = ev.invite || '';
+    S.me = ev.me;
     S.users = new Map(ev.users.map(u => [u.id, u]));
     S.chats = new Map(ev.chats.map(c => [c.id, c]));
     S.msgs = new Map(Object.entries(ev.msgs));
@@ -335,6 +340,8 @@ function apply(ev) {
     const known = S.users.has(ev.user.id);
     S.users.set(ev.user.id, ev.user);
     if (!known && booted && ev.user.id !== S.me) { toast(`${ev.user.name} теперь в Golub`); coo(); }
+  } else if (ev.type === 'rtc') {
+    handleRtc(ev).catch(e => { toast(e.message || 'Ошибка звонка'); finishCall(false); });
   } else if (ev.type === 'read') (S.reads[ev.chat] || (S.reads[ev.chat] = {}))[ev.uid] = ev.ts;
   else if (ev.type === 'typing') {
     if (!S.typing.has(ev.chat)) S.typing.set(ev.chat, new Map());
@@ -394,7 +401,6 @@ function renderRail() {
   const mark = $('#railMark');
   if (active) { mark.style.opacity = 1; mark.style.transform = `translateY(${active.offsetTop + (active.offsetHeight - 22) / 2}px)`; }
   $('#btnSaved').setAttribute('aria-current', String(S.chats.get(UI.chat)?.type === 'saved'));
-  $('#btnInvite').hidden = !S.invite;
   $('#modeLine').textContent = `${[...S.users.values()].filter(u => u.online).length} в сети`;
   document.title = n.all ? `(${n.all}) Golub` : 'Golub';
 }
@@ -454,9 +460,6 @@ function renderList() {
     const why = q ? 'Ничего не нашлось.' : UI.tab === 'groups' ? 'Групп пока нет. Создайте первую кнопкой «+».' : UI.tab === 'dms' ? 'Пока никого. Пригласите друга, и он появится здесь.' : 'Пока пусто.';
     nodes.push(keyed(listCache, 'nothing', why, () => h('p', {class:'nothing'}, why)));
   }
-  if (S.invite && !q && [...S.users.values()].filter(u => !u.gone).length < 2) {
-    nodes.push(keyed(listCache, 'invite', '', () => h('div', {class:'card-block'}, h('p', null, 'Здесь пока только вы.'), h('button', {type:'button', class:'primary', on:{click:() => inviteSheet()}}, ic('userplus'), 'Пригласить друга'))));
-  }
   const list = $('#chats'), top = list.scrollTop;
   const before = new Map([...list.children].map(n => [n, n.offsetTop]));
   patch(list, nodes);
@@ -488,6 +491,8 @@ function renderHead(c) {
     h('button', {type:'button', class:'ib back', 'aria-label':'Назад', on:{click:goBack}}, ic('back')),
     h('button', {type:'button', class:'head-main', on:{click:toggleInfo}}, chatAv(c, 40),
       h('span', {class:'mid'}, h('span', {class:'name'}, h('span', null, title(c))), h('span', {class:'prev' + (ty.length ? ' typing' : '')}, sub, ty.length ? dots() : null))),
+    c.type === 'dm' ? h('button', {type:'button', class:'ib call-start', 'aria-label':'Начать звонок', title:'Аудиозвонок', on:{click:() => startCall(c.id, false)}}, ic('phone')) : null,
+    c.type === 'dm' ? h('button', {type:'button', class:'ib call-start', 'aria-label':'Видеозвонок', title:'Видеозвонок', on:{click:() => startCall(c.id, true)}}, ic('camera')) : null,
     h('button', {type:'button', class:'ib', 'aria-label':'О чате', title:'О чате', on:{click:toggleInfo}}, ic('info')));
 }
 function renderPin(c) {
@@ -633,6 +638,175 @@ function toast(text) {
   anim(t, [{opacity:0, transform:'translateY(26px) scale(.8)'}, {opacity:1, transform:'none'}], 420, SPRING);
   setTimeout(() => { const a = anim(t, [{opacity:1, transform:'none'}, {opacity:0, transform:'translateY(12px)'}], 240, 'ease-in', {fill:'forwards'}); setTimeout(() => t.remove(), a ? 230 : 0); }, 3400);
 }
+function renderCallDock() {
+  const dock = $('#callDock'), incoming = callState.phase === 'incoming', active = callState.phase !== 'idle';
+  dock.hidden = !active;
+  if (!active) return;
+  const u = user(callState.peer);
+  $('#callTitle').textContent = u.name || 'Звонок Golub';
+  $('#callStatus').textContent = incoming ? `Входящий ${callState.video ? 'видеозвонок' : 'звонок'}`
+    : callState.phase === 'calling' ? 'Звоним…' : callState.phase === 'connecting' ? 'Подключаем…' : 'На связи';
+  $('#callAvatar').replaceChildren(userAv(u, 92));
+  $('#callAvatar').hidden = !!callState.remoteVideo;
+  $('#remoteVideo').hidden = !callState.remoteVideo;
+  $('#localVideo').hidden = !callState.localStream || !(callState.video || callState.sharing);
+  $('#callAccept').hidden = !incoming;
+  $('#callDecline').hidden = !incoming;
+  $('#callMute').hidden = incoming;
+  $('#callScreen').hidden = incoming;
+  $('#callEnd').hidden = incoming;
+  $('#callMute').innerHTML = svg(callState.muted ? 'micOff' : 'mic');
+  $('#callMute').setAttribute('aria-label', callState.muted ? 'Включить микрофон' : 'Выключить микрофон');
+  $('#callScreen').innerHTML = svg(callState.sharing ? 'x' : 'screen');
+  $('#callScreen').disabled = callState.phase !== 'active';
+}
+function createCallConnection(state) {
+  const pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+  state.videoSender = pc.addTransceiver('video', {direction:'sendrecv'}).sender;
+  state.pc = pc;
+  pc.ontrack = event => {
+    state.remoteStream = event.streams[0] || new MediaStream([event.track]);
+    const video = $('#remoteVideo'), audio = $('#remoteAudio');
+    video.srcObject = state.remoteStream;
+    audio.srcObject = state.remoteStream;
+    state.remoteVideo = state.remoteStream.getVideoTracks().some(track => track.readyState === 'live');
+    video.play().catch(() => {}); audio.play().catch(() => {}); renderCallDock();
+  };
+  pc.onconnectionstatechange = () => {
+    if (callState !== state) return;
+    if (pc.connectionState === 'connected') { state.phase = 'active'; clearTimeout(state.ringTimer); }
+    else if (pc.connectionState === 'failed') { toast('Не удалось соединиться. Проверьте сеть и попробуйте ещё раз.'); finishCall(false); return; }
+    renderCallDock();
+  };
+  return pc;
+}
+function gatherIce(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); pc.removeEventListener('icegatheringstatechange', done); resolve(); } };
+    const timer = setTimeout(() => { pc.removeEventListener('icegatheringstatechange', done); resolve(); }, 5000);
+    pc.addEventListener('icegatheringstatechange', done);
+  });
+}
+async function relayCall(state, signal) {
+  const result = await net.act('rtc', {chat:state.chat, to:state.peer, signal:{...signal, callId:state.id}});
+  if (!result.delivered) throw new Error('Собеседник сейчас не в сети');
+}
+async function startCall(chatId, video = false) {
+  if (callState.phase !== 'idle') return toast('Сначала заверши текущий звонок');
+  if (!isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return toast('Звонки доступны в современном браузере по HTTPS');
+  const chat = S.chats.get(chatId);
+  if (!chat || chat.type !== 'dm') return toast('Звонки пока доступны в личных чатах');
+  const target = peer(chat);
+  if (!target.online) return toast('Собеседник сейчас не в сети');
+  try {
+    const localStream = await navigator.mediaDevices.getUserMedia({audio:true, video});
+    const state = {phase:'calling', chat:chatId, peer:target.id, id:crypto.randomUUID(), video, localStream, remoteVideo:false, candidates:[], muted:false, sharing:false};
+    callState = state;
+    $('#localVideo').srcObject = localStream;
+    createCallConnection(state);
+    localStream.getAudioTracks().forEach(track => state.pc.addTrack(track, localStream));
+    const camera = localStream.getVideoTracks()[0];
+    if (camera) await state.videoSender.replaceTrack(camera);
+    renderCallDock();
+    const offer = await state.pc.createOffer();
+    await state.pc.setLocalDescription(offer);
+    await gatherIce(state.pc);
+    if (callState !== state) return;
+    await relayCall(state, {kind:'offer', video, description:state.pc.localDescription});
+    if (callState === state) state.ringTimer = setTimeout(() => { if (callState === state && state.phase === 'calling') { toast('Собеседник не ответил'); finishCall(true); } }, 35000);
+  } catch (e) {
+    if (callState.phase !== 'idle') finishCall(false);
+    toast(e.name === 'NotAllowedError' ? 'Разреши доступ к микрофону и камере' : e.message || 'Не удалось начать звонок');
+  }
+}
+async function acceptCall() {
+  const state = callState;
+  if (state.phase !== 'incoming') return;
+  try {
+    state.phase = 'connecting'; renderCallDock();
+    state.localStream = await navigator.mediaDevices.getUserMedia({audio:true, video:state.video});
+    if (callState !== state) { state.localStream.getTracks().forEach(track => track.stop()); return; }
+    $('#localVideo').srcObject = state.localStream;
+    createCallConnection(state);
+    await state.pc.setRemoteDescription(state.offer);
+    state.localStream.getAudioTracks().forEach(track => state.pc.addTrack(track, state.localStream));
+    const camera = state.localStream.getVideoTracks()[0];
+    if (camera) await state.videoSender.replaceTrack(camera);
+    const answer = await state.pc.createAnswer();
+    await state.pc.setLocalDescription(answer);
+    await gatherIce(state.pc);
+    if (callState !== state) return;
+    await relayCall(state, {kind:'answer', description:state.pc.localDescription});
+    renderCallDock();
+  } catch (e) {
+    await relayCall(state, {kind:'decline'}).catch(() => {});
+    finishCall(false);
+    toast(e.name === 'NotAllowedError' ? 'Разреши доступ к микрофону и камере' : e.message || 'Не удалось принять звонок');
+  }
+}
+async function finishCall(notifyPeer = true, signalKind = 'hangup') {
+  const state = callState;
+  if (state.phase === 'idle') return;
+  callState = {phase:'idle'};
+  clearTimeout(state.ringTimer);
+  if (notifyPeer && state.peer && state.id) await net.act('rtc', {chat:state.chat, to:state.peer, signal:{kind:signalKind, callId:state.id}}).catch(() => {});
+  state.screenStream?.getTracks().forEach(track => track.stop());
+  state.localStream?.getTracks().forEach(track => track.stop());
+  state.pc?.close();
+  $('#remoteVideo').srcObject = null; $('#localVideo').srcObject = null; $('#remoteAudio').srcObject = null;
+  renderCallDock();
+}
+async function handleRtc(event) {
+  const signal = event.signal || {};
+  if (signal.kind === 'offer') {
+    if (callState.phase !== 'idle') {
+      await net.act('rtc', {chat:event.chat, to:event.from, signal:{kind:'busy', callId:signal.callId}}).catch(() => {});
+      return;
+    }
+    callState = {phase:'incoming', chat:event.chat, peer:event.from, id:signal.callId, video:!!signal.video, offer:signal.description, remoteVideo:false, candidates:[], muted:false, sharing:false};
+    renderCallDock();
+    callState.ringTimer = setTimeout(() => { if (callState.phase === 'incoming') finishCall(true, 'decline'); }, 35000);
+    return;
+  }
+  if (callState.phase === 'idle' || event.from !== callState.peer || signal.callId !== callState.id) return;
+  if (signal.kind === 'answer' && callState.phase === 'calling') {
+    await callState.pc.setRemoteDescription(signal.description);
+    callState.phase = 'connecting'; renderCallDock();
+  } else if (signal.kind === 'hangup' || signal.kind === 'decline' || signal.kind === 'busy') {
+    const reason = signal.kind;
+    await finishCall(false);
+    if (reason === 'decline') toast('Собеседник отклонил звонок');
+    if (reason === 'busy') toast('Собеседник занят');
+  }
+}
+$('#callClose').addEventListener('click', () => finishCall(true));
+$('#callEnd').addEventListener('click', () => finishCall(true));
+$('#callDecline').addEventListener('click', () => finishCall(true, 'decline'));
+$('#callAccept').addEventListener('click', acceptCall);
+$('#callMute').addEventListener('click', () => {
+  callState.muted = !callState.muted;
+  callState.localStream?.getAudioTracks().forEach(track => { track.enabled = !callState.muted; });
+  renderCallDock();
+});
+$('#callScreen').addEventListener('click', async () => {
+  if (callState.phase !== 'active') return toast('Демонстрация экрана доступна во время звонка');
+  if (callState.sharing) {
+    const camera = callState.localStream?.getVideoTracks()[0] || null;
+    if (callState.videoSender) await callState.videoSender.replaceTrack(camera);
+    callState.screenStream?.getTracks().forEach(track => track.stop());
+    callState.screenStream = null; callState.sharing = false; $('#localVideo').srcObject = callState.localStream; renderCallDock();
+    return;
+  }
+  try {
+    const screen = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}}, audio:false});
+    const track = screen.getVideoTracks()[0], sender = callState.videoSender;
+    if (!track || !sender) { screen.getTracks().forEach(item => item.stop()); return toast('Не получилось поделиться экраном'); }
+    await sender.replaceTrack(track);
+    callState.screenStream = screen; callState.sharing = true; $('#localVideo').srcObject = screen; renderCallDock();
+    track.onended = () => { if (callState.sharing) $('#callScreen').click(); };
+  } catch (e) { if (e.name !== 'NotAllowedError') toast(e.message || 'Не получилось показать экран'); }
+});
 function updateSend() {
   const has = !!(input.value.trim() || UI.tray.length || UI.edit || rec);
   $('#composer').classList.toggle('has', has);
@@ -971,7 +1145,6 @@ document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = svg(el.d
 document.querySelectorAll('.rail [data-tab]').forEach(b => b.addEventListener('click', () => { UI.tab = b.dataset.tab; if (!wide.matches && UI.chat) goBack(); schedule(); }));
 $('#btnSaved').addEventListener('click', () => { const c = [...S.chats.values()].find(x => x.type === 'saved'); if (c) openChat(c.id); });
 $('#btnNew').addEventListener('click', () => { if (S.me) createSheet(); });
-$('#btnInvite').addEventListener('click', () => inviteSheet());
 $('#btnTheme').addEventListener('click', e => switchTheme(isDark() ? 'light' : 'dark', e));
 $('#search').addEventListener('input', e => { UI.query = e.target.value; if (S.me) renderList(); });
 $('#composer').addEventListener('submit', e => { e.preventDefault(); submit(); });

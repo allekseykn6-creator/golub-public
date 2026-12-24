@@ -31,7 +31,6 @@
     <button type="button" class="tile" id="btnSaved" data-icon="bookmark" aria-label="Избранное" title="Избранное"></button>
     <button type="button" class="tile new" id="btnNew" data-icon="plus" aria-label="Создать" title="Новый чат, группа или канал"></button>
     <span class="grow"></span>
-    <button type="button" class="tile" id="btnInvite" data-icon="userplus" aria-label="Пригласить друга" title="Пригласить друга" hidden></button>
     <button type="button" class="tile" id="btnTheme" aria-label="Сменить тему" title="Сменить тему"></button>
   </nav>
 
@@ -79,6 +78,11 @@
 <div class="overlay" id="overlay" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 <div class="auth" id="auth" hidden></div>
 <div class="lightbox" id="lightbox" hidden><img alt="Фото"></div>
+<section class="call-dock" id="callDock" role="dialog" aria-modal="true" aria-label="Звонок" hidden>
+  <header class="call-top"><div><b id="callTitle">Golub</b><div class="call-status" id="callStatus"></div></div><button type="button" class="call-close" id="callClose" aria-label="Завершить звонок">×</button></header>
+  <div class="call-stage"><div class="call-avatar" id="callAvatar"></div><video id="remoteVideo" autoplay playsinline hidden></video><video id="localVideo" autoplay muted playsinline hidden></video><audio id="remoteAudio" autoplay></audio></div>
+  <div class="call-controls"><button type="button" id="callMute" aria-label="Выключить микрофон" title="Микрофон"></button><button type="button" id="callScreen" aria-label="Показать экран" title="Демонстрация экрана"></button><button type="button" class="call-end" id="callEnd" aria-label="Завершить звонок" title="Завершить звонок"></button><button type="button" class="call-accept" id="callAccept" hidden>Принять</button><button type="button" class="call-decline" id="callDecline" hidden>Отклонить</button></div>
+</section>
 <div class="notes" id="notes"></div>
 <div class="toasts" id="toasts" role="status"></div>
 <script src="/app.js"></script>

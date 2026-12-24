@@ -156,7 +156,7 @@ function createSheet() {
     action('user', 'Написать человеку', newDmSheet),
     action('users', 'Новая группа', newGroupSheet),
     action('hash', 'Новый канал', () => chatForm('Новый канал', {}, 'Создать канал', v => net.act('channel', v))),
-    S.invite ? action('userplus', 'Пригласить друга', inviteSheet) : null]);
+  ]);
 }
 function newDmSheet() {
   const find = h('input', {id:'dmFind', placeholder:'имя или @юзернейм', autocomplete:'off'}), found = h('div');
@@ -164,7 +164,7 @@ function newDmSheet() {
     const q = find.value.trim().toLowerCase().replace(/^@/, '');
     const list = others().filter(u => u.name.toLowerCase().includes(q) || u.username.includes(q));
     found.replaceChildren(...(list.length ? list.map(u => personRow(u, () => { closeSheet(); openDm(u.id); }))
-      : [h('p', {class:'note'}, others().length ? 'Никого не нашлось.' : 'Пока здесь только вы. Пригласите друга.')]));
+      : [h('p', {class:'note'}, others().length ? 'Никого не нашлось.' : 'Пока здесь только вы. Поделитесь ссылкой на Golub.')]));
   };
   find.addEventListener('input', paint); paint();
   openSheet([h('h2', null, 'Написать'), field('Кому', find), found]);
@@ -209,42 +209,8 @@ function forwardSheet(from, id) {
     others().filter(u => !have.has(u.id)).map(u => option(userAv(u, 36), u.name, async () => { const r = await run('dm', {uid:u.id}); if (r) send(r.chat); }))]);
 }
 
-/* ---------- приглашение ---------- */
-function inviteSheet() {
-  if (!S.invite) return;
-  const local = /^(localhost$|127\.|\[::1\])/.test(location.hostname);
-  const lan = /^(192\.168\.|10\.|26\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-  const address = h('input', {id:'publicUrl', value:prefs.publicUrl || '', placeholder:'https://ваш-адрес.cloudpub.ru', autocomplete:'off', spellcheck:false, inputMode:'url'});
-  const link = h('div', {class:'link'}), code = h('div', {class:'code'}), note = h('p', {class:'note'});
-  const base = () => {
-    const v = address.value.trim();
-    try { return v ? new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v).origin : location.origin; }
-    catch { return location.origin; }
-  };
-  const full = () => `${base()}/#join=${S.invite}`;
-  const paint = () => {
-    link.textContent = full(); code.textContent = S.invite;
-    note.textContent = address.value.trim() ? 'Ссылка работает, пока на вашем компьютере запущены Golub и туннель.'
-      : local ? 'Сейчас это localhost: такая ссылка открывается только на этом компьютере. Чтобы друг зашёл из другого места, запустите CloudPub (см. инструкцию) и вставьте выданный адрес в поле ниже.'
-      : lan ? 'Эта ссылка работает только внутри вашей сети Wi-Fi или Radmin VPN.' : 'Отправьте ссылку другу: он откроет её и зарегистрируется.';
-  };
-  address.addEventListener('input', () => { prefs.publicUrl = address.value.trim(); savePrefs(); paint(); });
-  paint();
-  openSheet([h('h2', null, 'Пригласить друга'),
-    h('div', {class:'label'}, 'Ссылка-приглашение'), link,
-    h('button', {type:'button', class:'primary', on:{click:() => copy(full()).then(ok => toast(ok ? 'Ссылка скопирована' : 'Выделите ссылку и скопируйте вручную'))}}, ic('copy'), 'Скопировать ссылку'),
-    navigator.share ? h('button', {type:'button', class:'secondary', on:{click:() => navigator.share({title:'Golub', text:'Заходи ко мне в Golub', url:full()}).catch(() => {})}}, ic('send'), 'Поделиться') : null,
-    note,
-    field('Адрес для друзей, если он другой', address),
-    h('div', {class:'label'}, 'Код приглашения'), code,
-    row('refresh', 'Сменить код (старые ссылки перестанут работать)', async () => {
-      const r = await run('newCode');
-      if (r) { S.invite = r.invite; paint(); toast('Код сменён'); }
-    })]);
-}
-
 /* ---------- настройки ---------- */
-const isDark = () => (root.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark';
+const isDark = () => ['dark','auto'].includes(root.getAttribute('data-theme') || 'auto') && (root.getAttribute('data-theme') === 'dark' || matchMedia('(prefers-color-scheme:dark)').matches);
 function setTheme(t) {
   prefs.theme = t; savePrefs();
   if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
@@ -261,8 +227,8 @@ function switchTheme(t, e) {
     {duration:540, easing:'ease-in-out', pseudoElement:'::view-transition-new(root)'})).catch(() => {});
 }
 function themeTabs() {
-  const opts = [['auto', 'Авто'], ['light', 'Белая'], ['dark', 'Чёрная']];
-  const seg = h('div', {class:'tabs', style:'--n:3'});
+  const opts = [['auto', 'Авто'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['lavender', 'Лаванда']];
+  const seg = h('div', {class:'tabs', style:'--n:4'});
   const paint = () => {
     const cur = prefs.theme || 'auto';
     seg.style.setProperty('--i', opts.findIndex(o => o[0] === cur));
@@ -336,11 +302,25 @@ function settingsSheet() {
     toggle('sparkles', 'Градиент', bannerGradient, on => { bannerGradient = on; paintBanner(); return bannerGradient; }),
     row('refresh', 'Сбросить баннер', () => { banner = ''; bannerColor.value = '#6978f5'; paintBanner(); }),
     h('div', {class:'label'}, 'Тема'), themeTabs(),
+    action('sparkles', 'Golub Premium', premiumSheet),
     toggle('volume', 'Курлыканье при новых сообщениях', prefs.sound !== false, on => { prefs.sound = on; savePrefs(); if (on) coo(); return on; }),
     toggle('bell', 'Уведомления', prefs.notify && window.Notification?.permission === 'granted', askNotify),
     action('key', 'Сменить пароль', passwordSheet),
-    S.invite ? action('userplus', 'Пригласить друга', inviteSheet) : null,
     danger('exit', 'Выйти', 'Нажмите ещё раз, чтобы выйти', async () => { await net.post('/api/logout').catch(() => {}); location.reload(); })]);
+}
+function premiumSheet() {
+  const items = [
+    ['✦', 'Украшения профиля', 'Рамки и эффекты для аватара'],
+    ['◈', 'Больше оформления', 'Палитры, темы и стили имени'],
+    ['↗', 'Расширенные лимиты', 'Крупнее вложения и больше места'],
+    ['◎', 'Качество звонков', 'Дополнительные настройки трансляции'],
+  ];
+  openSheet([
+    h('div', {class:'premium-hero'}, h('span', {class:'premium-mark'}, '✦'), h('h2', null, 'Golub Premium'), h('p', null, 'Больше способов сделать Golub своим')),
+    h('div', {class:'premium-grid'}, items.map(([icon, title, about]) => h('article', {class:'premium-feature'}, h('span', {class:'premium-icon'}, icon), h('b', null, title), h('small', null, about)))),
+    h('p', {class:'premium-note'}, 'Это предварительный экран. Оплата и премиум-права пока не подключены.'),
+    h('button', {type:'button', class:'primary premium-soon', disabled:true}, 'Скоро в Golub')
+  ]);
 }
 function passwordSheet() {
   const old = h('input', {id:'oldPass', type:'password', autocomplete:'current-password', required:true});
@@ -363,7 +343,6 @@ let newcomer = false;
 function showAuth() {
   $('#splash').classList.add('gone');
   const el = $('#auth');
-  let invite = ((/[#&]join=([A-Za-z0-9+/=]+)/.exec(location.hash) || [])[1] || '').toUpperCase();
   const err = h('p', {class:'err', role:'alert'}), holder = h('div');
   const tabs = h('div', {class:'tabs'}, ['Вход', 'Регистрация'].map((l, i) => h('button', {type:'button', on:{click:() => select(i)}}, l)));
   const card = h('div', {class:'card'},
@@ -401,8 +380,6 @@ function showAuth() {
     }}}, field('Юзернейм', h('span', {class:'at'}, name)), field('Пароль', pass), err, btn);
   }
   function registerForm() {
-    const code = h('input', {id:'regCode', value:invite, maxLength:128, autocomplete:'off', spellcheck:false, autocapitalize:'characters', required:true, placeholder:'код из приглашения'});
-    const codeBox = h('div', null, field('Приглашение', code));
     const name = h('input', {id:'regName', maxLength:30, autocomplete:'name', required:true, placeholder:'как вас зовут'});
     const uname = h('input', {id:'regUser', maxLength:20, autocomplete:'username', required:true, spellcheck:false, autocapitalize:'off', placeholder:'например, anna_k'});
     const about = 'Латиница, цифры и _. По юзернейму вас найдут друзья.';
@@ -420,25 +397,13 @@ function showAuth() {
       say('Проверяю…');
       timer = setTimeout(async () => {
         try {
-          const r = await net.api(`/api/username?u=${v}&code=${encodeURIComponent(code.value.trim())}`);
+          const r = await net.api(`/api/username?u=${v}`);
           if (uname.value !== v) return;
           r.free ? say(`✓ @${v} свободен`, 'ok') : say(r.why, 'bad');
           anim(hint, [{transform:'scale(.92)'}, {transform:'none'}], 260, SPRING);
         } catch (x) { say(x.message, 'bad'); }
       }, 350);
     };
-    const verify = async () => {
-      const v = code.value.trim().toUpperCase();
-      if (!v) return;
-      try {
-        if (!(await net.api('/api/invite?code=' + encodeURIComponent(v))).ok) return fail(new Error('Приглашение не подходит. Попросите новую ссылку.'));
-        invite = v; code.value = v; err.textContent = '';
-        codeBox.replaceChildren(h('div', {class:'invited'}, ic('check'), 'Приглашение принято'));
-        check();
-      } catch (x) { fail(x); }
-    };
-    code.addEventListener('change', verify);
-    if (invite) verify();
     name.addEventListener('input', () => { if (!touched) { uname.value = suggestName(name.value); check(); } });
     uname.addEventListener('input', () => {
       touched = !!uname.value;
@@ -454,12 +419,12 @@ function showAuth() {
     return h('form', {class:'form-in', on:{submit:async e => {
       e.preventDefault(); err.textContent = ''; btn.disabled = true;
       try {
-        await net.post('/api/register', {code:code.value.trim(), name:name.value.trim(), username:uname.value.trim(), password:pass.value});
+        await net.post('/api/register', {name:name.value.trim(), username:uname.value.trim(), password:pass.value});
         newcomer = true; enter();
       } catch (x) { fail(x); btn.disabled = false; }
-    }}}, codeBox, field('Имя', name), field('Юзернейм', h('span', {class:'at'}, uname)), hint, field('Пароль, от 6 символов', pass), meter, err, btn);
+    }}}, field('Имя', name), field('Юзернейм', h('span', {class:'at'}, uname)), hint, field('Пароль, от 6 символов', pass), meter, err, btn);
   }
-  select(invite ? 1 : 0);
+  select(0);
 }
 
 /* ---------- запуск ---------- */
@@ -483,7 +448,6 @@ function ready() {
   newcomer = false;
   toast(`Добро пожаловать, @${user(S.me).username}!`);
   confetti();
-  if (S.invite) setTimeout(() => inviteSheet(), 1200);
 }
 $('#overlay').addEventListener('contextmenu', e => { if (e.target.id === 'overlay') { e.preventDefault(); closeSheet(); } });
 setTheme(prefs.theme || 'auto');

@@ -46,7 +46,6 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const hashPass = (pass, salt) => crypto.scryptSync(pass, salt, 32).toString('hex');
 // убираем управляющие символы и переключатели направления текста (ими подделывают имена и ссылки)
 const clean = (s, max) => (typeof s === 'string' ? s.replace(/[\u0000-\u0008\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim().slice(0, max) : '');
-const newCode = () => Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[crypto.randomInt(31)]).join('');
 
 /* ---------- данные ---------- */
 fs.mkdirSync(UPLOADS, { recursive: true });
@@ -63,7 +62,7 @@ function load() {
   const at = Date.now();
   const channel = (cid, name, about) => [cid, { id: cid, type: 'channel', name, about, at }];
   return {
-    code: newCode(), users: {}, sessions: {}, msgs: {}, reads: {}, files: {},
+    users: {}, sessions: {}, msgs: {}, reads: {}, files: {},
     chats: Object.fromEntries([
       channel('general', 'общий', 'Обо всём'),
       channel('memes', 'мемы', 'Только смешное'),
@@ -73,7 +72,7 @@ function load() {
 }
 const db = load();
 db.files = db.files || {};
-if (process.env.GOLUB_CODE) db.code = process.env.GOLUB_CODE.trim().toUpperCase();
+delete db.code;
 
 // Перенос аккаунтов из прошлой версии: им выдаётся юзернейм, войти можно и по старому имени.
 const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
@@ -153,7 +152,7 @@ function emitTo(uid, event) {
 function snapshot(u) {
   const chats = Object.values(db.chats).filter(c => canSee(u.id, c));
   return {
-    type: 'init', me: u.id, chats, invite: u.owner ? db.code : '',
+    type: 'init', me: u.id, chats,
     users: Object.values(db.users).map(pub),
     msgs: Object.fromEntries(chats.map(c => [c.id, (own(db.msgs, c.id) || []).slice(-SEND_PER_CHAT)])),
     reads: Object.fromEntries(chats.map(c => [c.id, own(db.reads, c.id) || {}])),
@@ -402,6 +401,16 @@ const actions = {
     emit(null, { type: 'user', user: pub(u) });
     save();
   },
+  rtc(u, p) {
+    const chat = chatFor(u, p.chat);
+    if (chat.type !== 'dm' || !Array.isArray(chat.members)) throw new Oops('Звонки пока доступны в личных чатах');
+    const target = own(db.users, p.to);
+    if (!target || target.gone || target.id === u.id || !chat.members.includes(target.id)) throw new Oops('Собеседник не найден в этом чате');
+    if (!p.signal || typeof p.signal.kind !== 'string' || JSON.stringify(p.signal).length > 24000) throw new Oops('Сигнал звонка повреждён');
+    const recipients = [...clients].filter(client => client.uid === target.id);
+    for (const client of recipients) client.send(JSON.stringify({type:'rtc', chat:p.chat, from:u.id, signal:p.signal}));
+    return { delivered: recipients.length > 0 };
+  },
   password(u, p, c) {
     if (!checkPassword(u, p.old)) throw new Oops('Старый пароль не подходит');
     if (typeof p.password !== 'string' || p.password.length < 6 || p.password.length > 100) throw new Oops('Новый пароль: от 6 символов');
@@ -409,12 +418,6 @@ const actions = {
     dropSessions(u.id, c.session);
     for (const other of clients) if (other.uid === u.id && other.session !== c.session) other.close();
     save();
-  },
-  newCode(u) {
-    if (!u.owner) throw new Oops('Это может только владелец');
-    db.code = newCode();
-    save();
-    return { invite: db.code };
   },
   remove(u, p) {
     const other = own(db.users, p.uid);
@@ -483,12 +486,7 @@ function openSession(req, res, u) {
   save();
   res.setHeader('Set-Cookie', cookie(req, token, 31536000));
 }
-function checkInvite(req, code) {
-  if (limited(`code:${ipOf(req)}`, 30, 60000) || limited('code:all', 120, 60000)) throw new Oops('Слишком много попыток. Подождите минуту.', 429);
-  return String(code || '').trim().toUpperCase() === db.code;
-}
 function register(req, res, p) {
-  if (!checkInvite(req, p.code)) throw new Oops('Приглашение не подходит. Попросите новую ссылку.', 403);
   const username = clean(p.username, 21).replace(/^@/, '').toLowerCase();
   const name = clean(p.name, 30);
   if (!name) throw new Oops('Как вас зовут?');
@@ -665,9 +663,8 @@ async function handle(req, res) {
     c.seen = Date.now();
     return reply(res, 200, perform(c, u, p));
   }
-  if (route === 'GET /api/invite') return reply(res, 200, { ok: checkInvite(req, url.searchParams.get('code')) });
   if (route === 'GET /api/username') {
-    if (!checkInvite(req, url.searchParams.get('code'))) throw new Oops('Сначала нужно приглашение', 403);
+    if (limited(`username:${ipOf(req)}`, 60, 60000)) throw new Oops('Слишком много запросов. Подождите минуту.', 429);
     const name = String(url.searchParams.get('u') || '').toLowerCase();
     if (!USERNAME_RE.test(name)) return reply(res, 200, { free: false, why: USERNAME_HELP });
     return reply(res, 200, findUser(name) ? { free: false, why: 'Уже занят' } : { free: true });
@@ -734,7 +731,7 @@ function detach(c) {
 function perform(c, u, p) {
   const action = own(actions, p.type);
   if (!action) return { ok: false, error: 'Неизвестное действие' };
-  const quiet = p.type === 'typing' || p.type === 'read';
+  const quiet = p.type === 'typing' || p.type === 'read' || p.type === 'rtc';
   if (u.gone || limited(`${quiet ? 'quiet' : 'act'}:${u.id}`, quiet ? 150 : 30, 10000)) {
     return { ok: false, error: 'Слишком часто. Подождите пару секунд.' };
   }
@@ -838,7 +835,6 @@ server.listen(PORT, HOST, () => {
       console.log(`  ${label} http://${n.address}:${PORT}`);
     }
   }
-  console.log(`\n  Код приглашения:      ${db.code}`);
   if (!Object.keys(db.users).length) console.log('  Кто зарегистрируется первым, тот станет владельцем.');
   console.log('\n  Это окно не закрывайте: пока оно открыто, Golub работает.\n');
 });

@@ -9,6 +9,3 @@ services:
       name: golub-data
       mountPath: /opt/render/project/src/data
       sizeGB: 1
-    envVars:
-      - key: GOLUB_CODE
-        generateValue: true

@@ -339,7 +339,7 @@ let newcomer = false;
 function showAuth() {
   $('#splash').classList.add('gone');
   const el = $('#auth');
-  let invite = ((/[#&]join=([A-Za-z0-9]+)/.exec(location.hash) || [])[1] || '').toUpperCase();
+  let invite = ((/[#&]join=([A-Za-z0-9+/=]+)/.exec(location.hash) || [])[1] || '').toUpperCase();
   const err = h('p', {class:'err', role:'alert'}), holder = h('div');
   const tabs = h('div', {class:'tabs'}, ['Вход', 'Регистрация'].map((l, i) => h('button', {type:'button', on:{click:() => select(i)}}, l)));
   const card = h('div', {class:'card'},
@@ -377,7 +377,7 @@ function showAuth() {
     }}}, field('Юзернейм', h('span', {class:'at'}, name)), field('Пароль', pass), err, btn);
   }
   function registerForm() {
-    const code = h('input', {id:'regCode', value:invite, maxLength:40, autocomplete:'off', spellcheck:false, autocapitalize:'characters', required:true, placeholder:'код из приглашения'});
+    const code = h('input', {id:'regCode', value:invite, maxLength:128, autocomplete:'off', spellcheck:false, autocapitalize:'characters', required:true, placeholder:'код из приглашения'});
     const codeBox = h('div', null, field('Приглашение', code));
     const name = h('input', {id:'regName', maxLength:30, autocomplete:'name', required:true, placeholder:'как вас зовут'});
     const uname = h('input', {id:'regUser', maxLength:20, autocomplete:'username', required:true, spellcheck:false, autocapitalize:'off', placeholder:'например, anna_k'});
